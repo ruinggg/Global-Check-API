@@ -167,16 +167,31 @@ if etabs is not None:
     try:
         sm = etabs.SapModel
         model_path = (sm.GetModelFilename() if sm else "") or ""
-        if MODEL_FILE.lower() in model_path.lower():
+        import os as _os
+        _sel = _os.path.splitext(MODEL_FILE.replace("/", "\\"))[0].lower()
+        _open = _os.path.splitext(model_path.replace("/", "\\"))[0].lower()
+        if _sel in _open or _open in _sel:
             print(f"Reusing open ETABS: {model_path}")
             SapModel = sm
     except:
         pass
 
-# If no valid instance found, kill all stale ETABS and launch fresh
+# If no valid instance found, check if a different model is open before launching
 if SapModel is None:
-    subprocess.run("taskkill /F /IM ETABS.exe", shell=True, capture_output=True)
-    time.sleep(2)
+    # If ETABS is running but with a different model, warn and abort instead of force-killing
+    etabs_check = helper.GetObject("CSI.ETABS.API.ETABSObject")
+    if etabs_check is not None:
+        try:
+            open_path = (etabs_check.SapModel.GetModelFilename() or "").strip()
+        except:
+            open_path = ""
+        if open_path:
+            raise RuntimeError(
+                f"ETABS is open with a different model:\n  {open_path}\n\n"
+                f"Please close ETABS (or open the correct model) and run the script again.\n"
+                f"The script will NOT force-close ETABS to avoid corrupting your file."
+            )
+    # No ETABS running — safe to launch fresh
     print("Launching ETABS and opening model (one-time setup)...")
     etabs = helper.CreateObject(EXE_PATH)
     etabs.ApplicationStart()
